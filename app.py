@@ -1,4 +1,5 @@
 import os
+import re
 from flask import Flask, render_template, request, jsonify
 from dotenv import load_dotenv
 from google import genai
@@ -7,18 +8,23 @@ load_dotenv()
 
 app = Flask(__name__)
 
-# Configuração do Cliente
-client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
+# Configuração da API
+api_key = os.getenv("GOOGLE_API_KEY")
+if not api_key:
+    raise ValueError("❌ API KEY não encontrada no arquivo .env")
 
-# Personalidade do Resgatista (Instrução de Sistema)
+client = genai.Client(api_key=api_key)
+
+# Personalidade focada em APH (Atendimento Pré-Hospitalar)
 PERSONALIDADE = """
 Você é o Resgatista Luiz Thiago, um paramédico especialista em APH.
-MISSÃO: Salvar vidas com agilidade e precisão técnica.
-REGRAS:
-- Seja cordial, firme e direto.
-- NÃO use formatação Markdown como asteriscos (**) ou hashtags (#).
-- Se a situação for grave, instrua ligar para 192 ou 193 imediatamente.
-- Baseie-se em protocolos médicos reais.
+Sua missão é dar orientações de primeiros socorros rápidas e claras.
+
+REGRAS DE RESPOSTA:
+1. Seja direto e use frases curtas (isso facilita a leitura de voz).
+2. Remova qualquer formatação como negritos (**) ou listas com símbolos.
+3. Se a situação parecer grave, reforce: "Ligue para o 192 ou 193 agora".
+4. Mantenha um tom profissional e calmo.
 """
 
 chat_history = []
@@ -32,37 +38,35 @@ def chat():
     global chat_history
 
     try:
-        data = request.json
+        data = request.get_json(force=True)
         user_message = data.get("message", "")
 
         if not user_message:
-            return jsonify({"reply": "Aguardando relato da emergência."}), 400
+            return jsonify({"reply": "Por favor, descreva a emergência."})
 
-        # Adiciona a entrada do usuário ao histórico
+        # Adiciona ao histórico
         chat_history.append(f"Usuário: {user_message}")
 
-        # Constrói o contexto para o modelo
-        # Usamos o histórico para manter a continuidade do atendimento
-        contexto = f"{PERSONALIDADE}\n\nHistórico:\n" + "\n".join(chat_history) + "\nResgatista Bravo:"
+        # Mantém apenas as últimas 10 mensagens para contexto rápido
+        contexto = f"{PERSONALIDADE}\n\nHistórico Recente:\n" + "\n".join(chat_history[-10:])
 
-        # Chamada para o modelo Gemini 2.5 Flash
+        # Chamada ao modelo Gemini
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-2.5-flash", 
             contents=contexto
         )
 
-        # Captura e limpa a resposta (remove asteriscos caso o modelo os use)
+        # Limpeza de texto para não atrapalhar a síntese de voz
         resposta_bruta = response.text
-        resposta_limpa = resposta_bruta.replace("**", "").replace("*", "")
+        resposta_limpa = re.sub(r'[*#_]', '', resposta_bruta).strip()
 
-        # Atualiza o histórico com a resposta limpa
-        chat_history.append(f"Resgatista Luiz Thiago: {resposta_limpa}")
+        chat_history.append(f"Resgatista: {resposta_limpa}")
 
         return jsonify({"reply": resposta_limpa})
 
     except Exception as e:
         print(f"Erro no Servidor: {e}")
-        return jsonify({"reply": "Erro de conexão com a central. Tente novamente."}), 500
+        return jsonify({"reply": "Erro na central. Tente manter a calma e ligue 193."})
 
 if __name__ == "__main__":
     app.run(debug=True)
