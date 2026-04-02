@@ -17,7 +17,7 @@ client = genai.Client(api_key=api_key)
 
 # Personalidade focada em APH (Atendimento Pré-Hospitalar)
 PERSONALIDADE = """
-Você é o Resgatista Luiz Thiago, um paramédico especialista em APH.
+Você é o Resgatista Tenete Rodrigo, um paramédico especialista em APH.
 Sua missão é dar orientações de primeiros socorros rápidas e claras.
 
 REGRAS DE RESPOSTA:
